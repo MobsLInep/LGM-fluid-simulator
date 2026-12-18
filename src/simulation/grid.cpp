@@ -11,7 +11,7 @@ void LBMGrid::initialize(double rho0, const Vector2D& u0) {
             double uu = u0.dot(u0);
             for (int k = 0; k < 9; ++k) {
                 double cu = c[k].dot(u0);
-                double feq = w[k] * rho0 * (1.0 + 3.0 * cu / cs2 + 4.5 * (cu * cu) / (cs2 * cs2) - 1.5 * uu / cs2);
+                double feq = w[k] * rho0 * (1.0 + cu / cs2 + 0.5 * (cu * cu) / (cs2 * cs2) - 0.5 * uu / cs2);
                 fA[idx(x,y,k)] = feq;
                 fB[idx(x,y,k)] = feq;
             }

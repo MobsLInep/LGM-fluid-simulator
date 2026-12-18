@@ -31,7 +31,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let uu: f32 = ux*ux + uy*uy;
   for (var k: i32 = 0; k < 9; k = k + 1) {
     let cu: f32 = f32(cx[k]) * ux + f32(cy[k]) * uy;
-    let feq: f32 = w[k] * rho * (1.0 + 3.0*cu/cs2 + 4.5*(cu*cu)/(cs2*cs2) - 1.5*uu/cs2);
+    let feq: f32 = w[k] * rho * (1.0 + cu/cs2 + 0.5*(cu*cu)/(cs2*cs2) - 0.5*uu/cs2);
     let fin: f32 = inBuf[(base + k)];
     outBuf[(base + k)] = fin - (fin - feq) / uTau;
   }

@@ -51,11 +51,11 @@ void LBMSimulator::collide() {
             double uu = u.dot(u);
             for (int k = 0; k < 9; ++k) {
                 double cu = c[k].dot(u);
-                double feq = w[k] * rho * (1.0 + 3.0 * cu / cs2 + 4.5 * (cu * cu) / (cs2 * cs2) - 1.5 * uu / cs2);
+                double feq = w[k] * rho * (1.0 + cu / cs2 + 0.5 * (cu * cu) / (cs2 * cs2) - 0.5 * uu / cs2);
                 std::size_t id = static_cast<std::size_t>(((y * g.width()) + x) * 9 + k);
                 double fin = g.fA[id];
                 double ci_dot_F = c[k].x * force.x + c[k].y * force.y;
-                double forcing = w[k] * (3.0 / cs2) * ci_dot_F;
+                double forcing = w[k] * (1.0 / cs2) * ci_dot_F;
                 double out = fin - (fin - feq) / tau + forcing;
                 if (!std::isfinite(out)) { out = feq; ++clampCount; ++clampNonFiniteThisFrame; }
                 else if (out < 0.0) { out = feq; ++clampCount; ++clampNegThisFrame; }
@@ -152,7 +152,7 @@ void LBMSimulator::addImpulse(int x, int y, const Vector2D& du) {
     double uu = u.dot(u);
     for (int k = 0; k < 9; ++k) {
         double cu = c[k].dot(u);
-        double feq = w[k] * rho * (1.0 + 3.0 * cu / cs2 + 4.5 * (cu * cu) / (cs2 * cs2) - 1.5 * uu / cs2);
+        double feq = w[k] * rho * (1.0 + cu / cs2 + 0.5 * (cu * cu) / (cs2 * cs2) - 0.5 * uu / cs2);
         std::size_t id = static_cast<std::size_t>(((y * g.width()) + x) * 9 + k);
         g.fA[id] = feq;
         g.fB[id] = feq;

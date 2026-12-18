@@ -1,8 +1,7 @@
 <h1 align="center">LGM-fluid-simulator</h1>
-<p align="center">Experience real-time, high-fidelity fluid dynamics simulations, empowering engineers and artists with powerful visualization and analysis tools.</p>
+<p align="center">A real-time 2D fluid simulator in C++ built on the <b>D2Q9 lattice-Boltzmann method</b> (BGK collision, body-force term, bounce-back walls), with an optional WebGPU compute path.</p>
 
 <p align="center">
-  <img alt="Build Status" src="https://img.shields.io/badge/build-passing-brightgreen?style=flat-square">
   <img alt="License" src="https://img.shields.io/github/license/MobsLInep/LGM-fluid-simulator?style=flat-square">
   <img alt="PRs Welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square">
   <img alt="GitHub Stars" src="https://img.shields.io/github/stars/MobsLInep/LGM-fluid-simulator?style=social">
@@ -81,7 +80,7 @@ Follow these steps to get your local copy of LGM-fluid-simulator up and running:
 
 1.  **Clone the repository**:
     ```bash
-    git clone https://github.com/YOUR_USERNAME/LGM-fluid-simulator.git
+    git clone https://github.com/MobsLInep/LGM-fluid-simulator.git
     cd LGM-fluid-simulator
     ```
 

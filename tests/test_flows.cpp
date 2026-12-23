@@ -60,7 +60,8 @@ TEST_CASE("lid-driven cavity matches Ghia et al. at Re 100") {
         {0.7344, 0.00332},  {0.6172, -0.13641}, {0.5000, -0.20581}, {0.4531, -0.21090}, {0.2813, -0.15662},
         {0.1719, -0.10150}, {0.1016, -0.06434}, {0.0703, -0.04775}, {0.0625, -0.04192}, {0.0547, -0.03717}};
     double worst = 0.0;
-    for (const auto& [height, expected] : ghia) {
+    for (const auto& point : ghia) {
+        const double height = point[0], expected = point[1];
         // Row y holds the velocity at height (y - 0.5) / N; interpolate.
         const double row = height * N + 0.5;
         const int below = static_cast<int>(row);

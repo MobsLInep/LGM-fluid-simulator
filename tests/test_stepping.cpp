@@ -41,7 +41,8 @@ int differences(const LBMSimulator& a, const LBMSimulator& b) {
 // change the answer by a single bit.
 TEST_CASE("many steps at once equal many single steps") {
     for (const Edges edges : {Edges::Walls, Edges::Periodic, Edges::Inflow}) {
-        for (const auto& [width, height] : {std::pair{40, 23}, std::pair{300, 260}}) {
+        for (const int width : {40, 300}) {
+            const int height = width == 40 ? 23 : 260;
             CAPTURE(static_cast<int>(edges));
             CAPTURE(height);
             LBMSimulator together = busyScene(edges, width, height), single = busyScene(edges, width, height);

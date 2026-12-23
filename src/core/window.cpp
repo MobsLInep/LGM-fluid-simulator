@@ -134,7 +134,12 @@ int runWindow(const WindowOptions& options) {
         // As many steps as the preset asks for, or as fit in most of a frame.
         if (!paused) {
             const auto t = Clock::now();
-            for (int i = 0; i < scene.stepsPerFrame && secondsSince(t) < 0.012; ++i, ++steps) sim.step();
+            for (int left = scene.stepsPerFrame; left > 0 && secondsSince(t) < 0.012;) {
+                const int n = std::min(left, 10);
+                sim.step(n);
+                left -= n;
+                steps += n;
+            }
         }
 
         render(sim, field, frame);

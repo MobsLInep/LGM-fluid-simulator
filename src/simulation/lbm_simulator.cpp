@@ -1,5 +1,11 @@
 #include "simulation/lbm_simulator.h"
+#include <algorithm>
+#include <cstdlib>
 #include <string>
+#include <utility>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 namespace lbm {
 
@@ -8,6 +14,20 @@ namespace {
 // Below this many cells, starting threads costs more than it saves.
 constexpr int kParallelCells = 32768;
 
+// A strip of rows is advanced several steps while it stays in the processor's
+// cache. This is how much memory a strip may use, and the most steps per strip.
+constexpr std::size_t kStripBytes = 1200000;
+constexpr int kMaxStripSteps = 16;
+
+}
+
+int threadsUsed() {
+#ifdef _OPENMP
+    static const int threads = std::getenv("OMP_NUM_THREADS") ? omp_get_max_threads() : std::min(4, omp_get_max_threads());
+    return threads;
+#else
+    return 1;
+#endif
 }
 
 std::array<double, 9> equilibrium(double rho, const Vector2D& u) {
@@ -84,6 +104,7 @@ void LBMSimulator::addImpulse(int x, int y, const Vector2D& du) {
 }
 
 double LBMSimulator::density(int x, int y) const {
+    if (isWall(x, y)) return 1.0;
     double rho = 0.0;
     for (std::size_t k = 0; k < 9; ++k) rho += now[slot(cell(x, y), k)];
     return rho;
@@ -104,126 +125,175 @@ double LBMSimulator::totalMass() const {
     return mass;
 }
 
-// Collides every cell and writes the results straight into its neighbours. Wall
-// cells are treated like fluid here, which keeps the loop free of branches;
-// bounceBack() then replaces what they sent out.
-void LBMSimulator::collideAndStream() {
+// Collides one row and writes the results straight into the neighbouring cells.
+// Wall cells are treated like fluid here, which keeps the loop free of branches.
+// What they send out is meaningless, and finishRow() replaces it.
+void LBMSimulator::processRow(int y, std::vector<double>& from, std::vector<double>& to) {
     const double omega = 1.0 / config.tau;
     std::array<double, 9> F;
     for (std::size_t k = 0; k < 9; ++k) F[k] = w[k] / cs2 * c[k].dot(force);
     const double F0 = F[0], F1 = F[1], F2 = F[2], F3 = F[3], F4 = F[4], F5 = F[5], F6 = F[6], F7 = F[7], F8 = F[8];
-    const auto row = static_cast<std::ptrdiff_t>(stride);
-    const int W = width(), H = height();
-
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static) if (W * H >= kParallelCells)
-#endif
-    for (int y = 0; y < H; ++y) {
-        const std::size_t first = cell(0, y);
-        const double* __restrict s0 = &now[slot(first, 0)];
-        const double* __restrict s1 = &now[slot(first, 1)];
-        const double* __restrict s2 = &now[slot(first, 2)];
-        const double* __restrict s3 = &now[slot(first, 3)];
-        const double* __restrict s4 = &now[slot(first, 4)];
-        const double* __restrict s5 = &now[slot(first, 5)];
-        const double* __restrict s6 = &now[slot(first, 6)];
-        const double* __restrict s7 = &now[slot(first, 7)];
-        const double* __restrict s8 = &now[slot(first, 8)];
-        // Where each direction lands: one cell along c[k].
-        double* __restrict d0 = &next[slot(first, 0)];
-        double* __restrict d1 = &next[slot(first, 1)] + 1;
-        double* __restrict d2 = &next[slot(first, 2)] + row;
-        double* __restrict d3 = &next[slot(first, 3)] - 1;
-        double* __restrict d4 = &next[slot(first, 4)] - row;
-        double* __restrict d5 = &next[slot(first, 5)] + row + 1;
-        double* __restrict d6 = &next[slot(first, 6)] + row - 1;
-        double* __restrict d7 = &next[slot(first, 7)] - row - 1;
-        double* __restrict d8 = &next[slot(first, 8)] - row + 1;
+    const auto up = static_cast<std::ptrdiff_t>(stride);
+    const int W = width();
+    const double* __restrict s0 = row(from, y, 0);
+    const double* __restrict s1 = row(from, y, 1);
+    const double* __restrict s2 = row(from, y, 2);
+    const double* __restrict s3 = row(from, y, 3);
+    const double* __restrict s4 = row(from, y, 4);
+    const double* __restrict s5 = row(from, y, 5);
+    const double* __restrict s6 = row(from, y, 6);
+    const double* __restrict s7 = row(from, y, 7);
+    const double* __restrict s8 = row(from, y, 8);
+    // Where each direction lands: one cell along c[k].
+    double* __restrict d0 = row(to, y, 0);
+    double* __restrict d1 = row(to, y, 1) + 1;
+    double* __restrict d2 = row(to, y, 2) + up;
+    double* __restrict d3 = row(to, y, 3) - 1;
+    double* __restrict d4 = row(to, y, 4) - up;
+    double* __restrict d5 = row(to, y, 5) + up + 1;
+    double* __restrict d6 = row(to, y, 6) + up - 1;
+    double* __restrict d7 = row(to, y, 7) - up - 1;
+    double* __restrict d8 = row(to, y, 8) - up + 1;
 #ifdef LBM_SIMD
 #pragma omp simd
 #endif
-        for (int x = 0; x < W; ++x) {
-            const double f0 = s0[x], f1 = s1[x], f2 = s2[x], f3 = s3[x], f4 = s4[x], f5 = s5[x], f6 = s6[x], f7 = s7[x], f8 = s8[x];
-            const double rho = f0 + f1 + f2 + f3 + f4 + f5 + f6 + f7 + f8;
-            const double inverse = 1.0 / rho;
-            const double ux = (f1 - f3 + f5 - f6 - f7 + f8) * inverse;
-            const double uy = (f2 - f4 + f5 + f6 - f7 - f8) * inverse;
-            const double rest = 1.0 - 1.5 * (ux * ux + uy * uy);
-            const double r0 = rho * (4.0 / 9.0), r1 = rho * (1.0 / 9.0), r2 = rho * (1.0 / 36.0);
-            const double p = ux + uy, m = ux - uy;
-            const double ex = rest + 4.5 * ux * ux, ey = rest + 4.5 * uy * uy;
-            const double ep = rest + 4.5 * p * p, em = rest + 4.5 * m * m;
-            const auto relax = [omega](double f, double feq, double push) { return f - omega * (f - feq) + push; };
-            d0[x] = relax(f0, r0 * rest, F0);
-            d1[x] = relax(f1, r1 * (ex + 3.0 * ux), F1);
-            d2[x] = relax(f2, r1 * (ey + 3.0 * uy), F2);
-            d3[x] = relax(f3, r1 * (ex - 3.0 * ux), F3);
-            d4[x] = relax(f4, r1 * (ey - 3.0 * uy), F4);
-            d5[x] = relax(f5, r2 * (ep + 3.0 * p), F5);
-            d6[x] = relax(f6, r2 * (em - 3.0 * m), F6);
-            d7[x] = relax(f7, r2 * (ep - 3.0 * p), F7);
-            d8[x] = relax(f8, r2 * (em + 3.0 * m), F8);
-        }
+    for (int x = 0; x < W; ++x) {
+        const double f0 = s0[x], f1 = s1[x], f2 = s2[x], f3 = s3[x], f4 = s4[x], f5 = s5[x], f6 = s6[x], f7 = s7[x], f8 = s8[x];
+        const double rho = f0 + f1 + f2 + f3 + f4 + f5 + f6 + f7 + f8;
+        const double inverse = 1.0 / rho;
+        const double ux = (f1 - f3 + f5 - f6 - f7 + f8) * inverse;
+        const double uy = (f2 - f4 + f5 + f6 - f7 - f8) * inverse;
+        const double rest = 1.0 - 1.5 * (ux * ux + uy * uy);
+        const double r0 = rho * (4.0 / 9.0), r1 = rho * (1.0 / 9.0), r2 = rho * (1.0 / 36.0);
+        const double p = ux + uy, m = ux - uy;
+        const double ex = rest + 4.5 * ux * ux, ey = rest + 4.5 * uy * uy;
+        const double ep = rest + 4.5 * p * p, em = rest + 4.5 * m * m;
+        const auto relax = [omega](double f, double feq, double push) { return f - omega * (f - feq) + push; };
+        d0[x] = relax(f0, r0 * rest, F0);
+        d1[x] = relax(f1, r1 * (ex + 3.0 * ux), F1);
+        d2[x] = relax(f2, r1 * (ey + 3.0 * uy), F2);
+        d3[x] = relax(f3, r1 * (ex - 3.0 * ux), F3);
+        d4[x] = relax(f4, r1 * (ey - 3.0 * uy), F4);
+        d5[x] = relax(f5, r2 * (ep + 3.0 * p), F5);
+        d6[x] = relax(f6, r2 * (em - 3.0 * m), F6);
+        d7[x] = relax(f7, r2 * (ep - 3.0 * p), F7);
+        d8[x] = relax(f8, r2 * (em + 3.0 * m), F8);
     }
 }
 
-// Moves what left through one edge back in through the opposite one. Where an
-// edge is a wall, an inflow or an outflow, the later passes overwrite it.
-void LBMSimulator::wrapEdges() {
-    const auto W = static_cast<std::size_t>(width()), H = static_cast<std::size_t>(height());
+// Completes a row after it and both its neighbours have been processed: brings
+// in what crossed a periodic edge, and reflects what entered a wall.
+void LBMSimulator::finishRow(int y, std::vector<double>& f) {
+    const int W = width(), H = height();
     for (std::size_t k = 1; k < 9; ++k) {
-        double* f = &next[slot(0, k)];
-        if (c[k].x > 0) for (std::size_t y = 0; y < H + 2; ++y) f[y * stride + 1] = f[y * stride + W + 1];
-        if (c[k].x < 0) for (std::size_t y = 0; y < H + 2; ++y) f[y * stride + W] = f[y * stride];
-        if (c[k].y > 0) for (std::size_t x = 1; x <= W; ++x) f[stride + x] = f[(H + 1) * stride + x];
-        if (c[k].y < 0) for (std::size_t x = 1; x <= W; ++x) f[H * stride + x] = f[x];
+        double* r = row(f, y, k);
+        if (c[k].y > 0 && y == 0) std::copy_n(row(f, H, k) - 1, W + 2, r - 1);
+        if (c[k].y < 0 && y == H - 1) std::copy_n(row(f, -1, k) - 1, W + 2, r - 1);
+        if (c[k].x > 0) r[0] = r[W];
+        if (c[k].x < 0) r[W - 1] = r[-1];
     }
-}
-
-// Halfway bounce-back: whatever entered a wall cell returns to where it came
-// from, in the opposite direction.
-void LBMSimulator::bounceBack() {
-    for (const Link& link : links) next[link.to] = next[link.from] + link.push;
-    for (const std::size_t i : wallCells)
-        for (std::size_t k = 0; k < 9; ++k) next[slot(i, k)] = w[k];
-}
-
-void LBMSimulator::findLinks() {
-    links.clear();
-    wallCells.clear();
-    for (int y = 0; y < height(); ++y)
-        for (int x = 0; x < width(); ++x) {
-            if (!isWall(x, y)) continue;
-            const std::size_t wall = cell(x, y);
-            wallCells.push_back(wall);
-            for (std::size_t k = 1; k < 9; ++k) {
-                const int fx = (x - static_cast<int>(c[k].x) + width()) % width();
-                const int fy = (y - static_cast<int>(c[k].y) + height()) % height();
-                if (isWall(fx, fy)) continue;
-                const auto back = static_cast<std::size_t>(opposite[k]);
-                links.push_back({slot(wall, k), slot(cell(fx, fy), back), 2.0 * w[back] / cs2 * c[back].dot(wallVelocity[wall])});
-            }
-        }
-    wallsChanged = false;
+    // Halfway bounce-back: whatever entered a wall cell returns to where it
+    // came from, in the opposite direction.
+    for (std::size_t i = firstLink[static_cast<std::size_t>(y)]; i < firstLink[static_cast<std::size_t>(y) + 1]; ++i)
+        f[links[i].to] = f[links[i].from] + links[i].push;
+    applyOutflow(y, f);
 }
 
 // The last column is held at a fixed pressure, with the velocity of the column
 // before it.
-void LBMSimulator::updateOutflow() {
-    if (config.inflow <= 0.0) return;
-    for (int y = 0; y < height(); ++y)
-        if (!isWall(width() - 1, y)) setCell(width() - 1, y, 1.0, velocity(width() - 2, y));
+void LBMSimulator::applyOutflow(int y, std::vector<double>& f) {
+    const int x = width() - 1;
+    if (config.inflow <= 0.0 || isWall(x, y)) return;
+    double rho = 0.0;
+    Vector2D u;
+    if (isWall(x - 1, y)) {
+        u = wallVelocity[cell(x - 1, y)];
+    } else {
+        for (std::size_t k = 0; k < 9; ++k) {
+            const double value = f[slot(cell(x - 1, y), k)];
+            rho += value;
+            u += c[k] * value;
+        }
+        u /= rho;
+    }
+    const auto feq = equilibrium(1.0, u);
+    for (std::size_t k = 0; k < 9; ++k) f[slot(cell(x, y), k)] = feq[k];
+}
+
+// Lists every place where a population passes from fluid into a wall.
+void LBMSimulator::findLinks() {
+    links.clear();
+    firstLink.assign(1, 0);
+    for (int y = 0; y < height(); ++y) {
+        for (int x = 0; x < width(); ++x) {
+            if (isWall(x, y)) continue;
+            for (std::size_t k = 1; k < 9; ++k) {
+                const int dx = static_cast<int>(c[k].x), dy = static_cast<int>(c[k].y);
+                const std::size_t wall = cell((x + dx + width()) % width(), (y + dy + height()) % height());
+                if (!walls[wall]) continue;
+                // Read it where it landed, which is in a ghost cell if it
+                // crossed an edge on the way.
+                const std::size_t landed = cell(x + dx, y + dy);
+                const auto back = static_cast<std::size_t>(opposite[k]);
+                links.push_back({slot(landed, k), slot(cell(x, y), back), 2.0 * w[back] / cs2 * c[back].dot(wallVelocity[wall])});
+            }
+        }
+        firstLink.push_back(links.size());
+    }
+    wallsChanged = false;
+}
+
+// Advances every row by `steps`. A row can take a step once it and both its
+// neighbours have finished the step before. So each strip first does all it can
+// alone, losing a row at either end with every step. That leaves a gap between
+// strips which widens by the same amount, and a second pass fills the gaps.
+// Strips never touch each other's data within a pass, so both run in parallel.
+//
+//     step 3        . . a . . . . b . .
+//     step 2        . a a a . . b b b .      a, b: first pass, two strips
+//     step 1        a a a a a b b b b b      . : second pass
+void LBMSimulator::advance(int steps) {
+    const int H = height();
+    const int strips = std::max(1, H / std::max(2 * steps, static_cast<int>(kStripBytes / (2 * 9 * sizeof(double) * stride))));
+    const auto start = [&](int strip) { return static_cast<int>(static_cast<long long>(H) * strip / strips); };
+    const auto advanceRow = [&](int y, int s) {
+        auto& from = s % 2 ? next : now;
+        auto& to = s % 2 ? now : next;
+        if (s > 0) finishRow(y, from);
+        processRow(y, from, to);
+    };
+#ifdef _OPENMP
+#pragma omp parallel num_threads(threadsUsed()) if (width() * H >= kParallelCells)
+#endif
+    {
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic)
+#endif
+        for (int i = 0; i < strips; ++i)
+            for (int s = 0; s < steps; ++s)
+                for (int y = start(i) + s; y < start(i + 1) - s; ++y) advanceRow(y, s);
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic)
+#endif
+        for (int i = 0; i < strips; ++i)
+            for (int s = 1; s < steps; ++s)
+                for (int y = start(i) - s; y < start(i) + s; ++y) advanceRow((y + H) % H, s);
+#ifdef _OPENMP
+#pragma omp for schedule(static)
+#endif
+        for (int y = 0; y < H; ++y) finishRow(y, steps % 2 ? next : now);
+    }
+    if (steps % 2) now.swap(next);
 }
 
 void LBMSimulator::step(int n) {
     if (wallsChanged) findLinks();
-    updateOutflow();
-    for (int s = 0; s < n; ++s) {
-        collideAndStream();
-        wrapEdges();
-        bounceBack();
-        now.swap(next);
-        updateOutflow();
+    for (int y = 0; y < height(); ++y) applyOutflow(y, now);
+    const int most = std::clamp(height() / 2, 1, kMaxStripSteps);
+    while (n > 0) {
+        const int steps = std::min(n, most);
+        advance(steps);
+        n -= steps;
     }
 }
 

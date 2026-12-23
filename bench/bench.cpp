@@ -5,26 +5,19 @@
 #include <cstdio>
 #include <vector>
 #include "simulation/lbm_simulator.h"
-#ifdef _OPENMP
-#include <omp.h>
-#endif
 
 namespace {
 
 double secondsFor(lbm::LBMSimulator& sim, int steps) {
     const auto start = std::chrono::steady_clock::now();
-    for (int i = 0; i < steps; ++i) sim.step();
+    sim.step(steps);
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
 }
 
 int main() {
-#ifdef _OPENMP
-    std::printf("threads: %d\n", omp_get_max_threads());
-#else
-    std::printf("threads: 1 (built without OpenMP)\n");
-#endif
+    std::printf("threads: %d\n", lbm::threadsUsed());
     std::printf("%10s %14s %12s\n", "grid", "median MLUPS", "best MLUPS");
     for (const int n : {256, 512, 1024}) {
         lbm::SimulationConfig cfg;

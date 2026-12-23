@@ -34,3 +34,17 @@ if (LBM_BUILD_APP)
     )
     target_link_libraries(lbm-fluid-simulator PRIVATE lbm_core gdi32)
 endif()
+
+include(CTest)
+if (BUILD_TESTING)
+    include(FetchContent)
+    FetchContent_Declare(doctest
+        URL https://github.com/doctest/doctest/archive/refs/tags/v2.5.3.tar.gz
+        URL_HASH SHA256=174ebc4e769928959614789c5b4e9c3d0a0f81a62bb608756b127bfebfb21331)
+    FetchContent_MakeAvailable(doctest)
+    include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
+
+    add_executable(lbm_tests tests/main.cpp tests/test_units.cpp tests/test_flows.cpp)
+    target_link_libraries(lbm_tests PRIVATE lbm_core doctest::doctest)
+    doctest_discover_tests(lbm_tests)
+endif()

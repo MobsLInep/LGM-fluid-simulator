@@ -3,23 +3,18 @@
 
 namespace lbm {
 
+// Everything is in lattice units: one cell wide, one step long.
 struct SimulationConfig {
     int width = 512;
     int height = 512;
-    double tau = 0.6;
-    double nu = 0.1; // kinematic viscosity
-    double dt = 1.0;
-    double dx = 1.0;
-    int workgroupX = 8;
-    int workgroupY = 8;
-    int stepsPerFrame = 1;
+    double tau = 0.8;        // BGK relaxation time; viscosity is (tau - 0.5) / 3
+    bool periodicY = false;  // false: the top and bottom rows are solid walls
+
+    double viscosity() const { return (tau - 0.5) / 3.0; }
 
     bool validate(std::string& error) const {
-        if (width <= 0 || height <= 0) { error = "invalid grid size"; return false; }
-        if (tau <= 0.5) { error = "tau must be > 0.5"; return false; }
-        if (workgroupX <= 0 || workgroupY <= 0) { error = "invalid workgroup"; return false; }
-        if (width % workgroupX != 0 || height % workgroupY != 0) { error = "grid not divisible by workgroup"; return false; }
-        if (stepsPerFrame <= 0) { error = "stepsPerFrame must be > 0"; return false; }
+        if (width < 3 || height < 3) { error = "grid must be at least 3x3"; return false; }
+        if (!(tau > 0.5)) { error = "tau must be > 0.5"; return false; }
         error.clear();
         return true;
     }

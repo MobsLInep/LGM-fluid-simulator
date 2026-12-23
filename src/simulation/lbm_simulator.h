@@ -1,54 +1,46 @@
 #pragma once
 #include "math/config.h"
 #include "simulation/grid.h"
-#include "gpu/buffer_manager.h"
-#include "gpu/gpu_context.h"
-#include "gpu/compute_pipeline.h"
 
 namespace lbm {
 
+// D2Q9 lattice Boltzmann solver with BGK collision. The domain is periodic in
+// x. In y it is either periodic or closed by a row of wall cells at each end.
+// Walls reflect halfway between the wall cell and its fluid neighbour, so a
+// channel `height` cells tall holds a fluid layer H = height - 2 thick.
 class LBMSimulator {
 public:
     bool initialize(const SimulationConfig& cfg);
-    void step();
-    void uploadToGPU(lbm::gpu::BufferManager& bm);
-    void addImpulse(int x, int y, const Vector2D& du);
-    void addObstacle(int cx, int cy, int r);
-    LBMGrid& grid();
+    void step(int n = 1);
+
+    // Uniform force per unit volume.
     void setBodyForce(const Vector2D& f);
-    void getStageTimes(double& tc, double& tb, double& ts) const;
-    std::size_t getClampCount() const;
-    void resetClampCount();
-    void setDiagnosticCell(int x, int y);
-    void getDiagnostic(double& rho, Vector2D& u,
-                       std::array<double,9>& feq,
-                       std::array<double,9>& fout,
-                       std::array<double,9>& fin) const;
-    void getClampBreakdown(std::size_t& neg, std::size_t& nonfinite) const;
-    void resetClampBreakdown();
+
+    // Turns a cell into a wall, optionally one that moves, or back into fluid.
+    void setWall(int x, int y, bool wall, const Vector2D& velocity = {});
+    // Solid disc of radius r.
+    void addObstacle(int cx, int cy, int r);
+    // Puts a cell at equilibrium with the given density and velocity.
+    void setCell(int x, int y, double rho, const Vector2D& u);
+    // Adds du to the velocity of one fluid cell.
+    void addImpulse(int x, int y, const Vector2D& du);
+
+    int width() const { return g.width(); }
+    int height() const { return g.height(); }
+    bool isWall(int x, int y) const { return g.isWall(x, y); }
+    double density(int x, int y) const { return g.density(x, y); }
+    Vector2D velocity(int x, int y) const;
+    // Sum of the density over the fluid cells.
+    double totalMass() const;
 
 private:
     SimulationConfig config;
     LBMGrid g;
+    std::vector<Vector2D> wallVelocity;
     Vector2D force{0.0, 0.0};
-    double tC = 0.0;
-    double tB = 0.0;
-    double tS = 0.0;
-    std::size_t clampCount = 0;
-    std::size_t clampNegThisFrame = 0;
-    std::size_t clampNonFiniteThisFrame = 0;
-    int diagX = -1;
-    int diagY = -1;
-    double diagRho = 0.0;
-    Vector2D diagU{0.0,0.0};
-    std::array<double,9> diagFeq{};
-    std::array<double,9> diagFout{};
-    std::array<double,9> diagFin{};
 
     void collide();
-    void applyBoundary();
     void stream();
-    void swap();
 };
 
 }

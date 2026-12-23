@@ -9,7 +9,7 @@ bool Renderer::initialize(int w, int h) { W = w; H = h; return true; }
 
 bool Renderer::setWindow(void* hwnd) { window = hwnd; return window != nullptr; }
 
-void Renderer::renderFrame(const lbm::LBMGrid& g) {
+void Renderer::renderFrame(const lbm::LBMSimulator& g) {
     if (!window) return;
     std::vector<unsigned char> rgba(static_cast<std::size_t>(W * H * 4), 0);
     for (int y = 0; y < H; ++y) {

@@ -1,60 +1,43 @@
 #include "simulation/grid.h"
-#include <algorithm>
 
 namespace lbm {
 
-LBMGrid::LBMGrid(int w, int h) : W(w), H(h), fA(static_cast<std::size_t>(w*h*9), 0.0), fB(static_cast<std::size_t>(w*h*9), 0.0), is_wall(static_cast<std::size_t>(w*h), 0) {}
-
-void LBMGrid::initialize(double rho0, const Vector2D& u0) {
-    for (int y = 0; y < H; ++y) {
-        for (int x = 0; x < W; ++x) {
-            double uu = u0.dot(u0);
-            for (int k = 0; k < 9; ++k) {
-                double cu = c[k].dot(u0);
-                double feq = w[k] * rho0 * (1.0 + cu / cs2 + 0.5 * (cu * cu) / (cs2 * cs2) - 0.5 * uu / cs2);
-                fA[idx(x,y,k)] = feq;
-                fB[idx(x,y,k)] = feq;
-            }
-        }
+std::array<double, 9> equilibrium(double rho, const Vector2D& u) {
+    std::array<double, 9> feq{};
+    const double uu = u.dot(u);
+    for (std::size_t k = 0; k < 9; ++k) {
+        const double cu = c[k].dot(u);
+        feq[k] = w[k] * rho * (1.0 + cu / cs2 + 0.5 * (cu * cu) / (cs2 * cs2) - 0.5 * uu / cs2);
     }
+    return feq;
 }
 
-void LBMGrid::setWall(int x, int y, bool wall) {
-    if (x < 0 || y < 0 || x >= W || y >= H) return;
-    is_wall[static_cast<std::size_t>(y*W + x)] = wall ? 1 : 0;
+LBMGrid::LBMGrid(int width_, int height_) : W(width_), H(height_) {
+    const std::size_t cells = static_cast<std::size_t>(W) * static_cast<std::size_t>(H);
+    fA.assign(cells * 9, 0.0);
+    fB.assign(cells * 9, 0.0);
+    is_wall.assign(cells, 0);
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) setCell(x, y, 1.0, {});
 }
 
-const std::vector<double>& LBMGrid::getDistributions() const { return fA; }
+void LBMGrid::setCell(int x, int y, double rho, const Vector2D& u) {
+    const auto feq = equilibrium(rho, u);
+    for (int k = 0; k < 9; ++k) fA[idx(x, y, k)] = fB[idx(x, y, k)] = feq[static_cast<std::size_t>(k)];
+}
+
+void LBMGrid::setWall(int x, int y, bool wall) { is_wall[cell(x, y)] = wall ? 1 : 0; }
 
 double LBMGrid::density(int x, int y) const {
     double rho = 0.0;
-    for (int k = 0; k < 9; ++k) {
-        std::size_t id = idx(x,y,k);
-        if (id < fA.size()) rho += fA[id];
-    }
+    for (int k = 0; k < 9; ++k) rho += fA[idx(x, y, k)];
     return rho;
 }
 
-Vector2D LBMGrid::velocity(int x, int y) const {
-    double rho = density(x,y);
-    Vector2D u{0.0, 0.0};
-    if (rho <= 0.0) return u;
-    for (int k = 0; k < 9; ++k) {
-        std::size_t id = idx(x,y,k);
-        if (id < fA.size()) {
-            u.x += fA[id] * c[k].x;
-            u.y += fA[id] * c[k].y;
-        }
-    }
-    u.x /= rho;
-    u.y /= rho;
-    return u;
+Vector2D LBMGrid::momentum(int x, int y) const {
+    Vector2D j;
+    for (int k = 0; k < 9; ++k) j += c[static_cast<std::size_t>(k)] * fA[idx(x, y, k)];
+    return j;
 }
-
-bool LBMGrid::isWall(int x, int y) const { return is_wall[static_cast<std::size_t>(y*W + x)] != 0; }
-int LBMGrid::width() const { return W; }
-int LBMGrid::height() const { return H; }
-
-std::size_t LBMGrid::idx(int x, int y, int k) const { return static_cast<std::size_t>(((y * W) + x) * 9 + k); }
 
 }

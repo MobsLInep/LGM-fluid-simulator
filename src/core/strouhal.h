@@ -12,6 +12,6 @@ struct StrouhalResult {
 
 // Vortex shedding frequency at Re = 100, from the sideways velocity behind the
 // cylinder. Skips `settle` steps, then times `cycles` shedding cycles.
-StrouhalResult measureStrouhal(int channelHeight, int settle = 25000, int cycles = 10);
+StrouhalResult measureStrouhal(int channelHeight, int settle = 10000, int cycles = 6);
 
 }

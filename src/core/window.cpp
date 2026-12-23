@@ -99,13 +99,15 @@ int runWindow(const WindowOptions& options) {
 
     while (!WindowShouldClose()) {
         // Keys
-        const Preset before = preset;
-        if (IsKeyPressed(KEY_ONE)) preset = Preset::Cylinder;
-        if (IsKeyPressed(KEY_TWO)) preset = Preset::Cavity;
-        if (IsKeyPressed(KEY_THREE)) preset = Preset::Channel;
-        if (IsKeyPressed(KEY_R) || preset != before) scene = makeScene(preset);
-        if (IsKeyPressed(KEY_SPACE)) paused = !paused;
-        if (IsKeyPressed(KEY_V)) field = field == Field::Speed ? Field::Vorticity : Field::Speed;
+        // The queue also holds taps that began and ended between two frames.
+        for (int key = GetKeyPressed(); key != 0; key = GetKeyPressed()) {
+            if (key == KEY_ONE) preset = Preset::Cylinder;
+            if (key == KEY_TWO) preset = Preset::Cavity;
+            if (key == KEY_THREE) preset = Preset::Channel;
+            if (key == KEY_R || key == KEY_ONE || key == KEY_TWO || key == KEY_THREE) scene = makeScene(preset);
+            if (key == KEY_SPACE) paused = !paused;
+            if (key == KEY_V) field = field == Field::Speed ? Field::Vorticity : Field::Speed;
+        }
 
         // Mouse
         LBMSimulator& sim = scene.sim;
@@ -163,9 +165,9 @@ int runWindow(const WindowOptions& options) {
             ? "The simulation became unstable and was reset"
             : TextFormat("%s   Re %.0f   %s up to %.2g%s", scene.title.c_str(), scene.reynolds,
                          field == Field::Speed ? "speed" : "vorticity", frame.scale, paused ? "   PAUSED" : "");
-        DrawText(status, 8, 6, 16, RAYWHITE);
-        DrawText("drag: push   right-drag: wall   shift+right-drag: erase   space: pause   R: reset   V: speed/vorticity   1 2 3: preset",
-                 8, GetScreenHeight() - kBar + 8, 14, LIGHTGRAY);
+        DrawText(status, 8, 5, 20, RAYWHITE);
+        DrawText("drag: push    right-drag: wall    +shift: erase    space: pause    R: reset    V: speed/vorticity    1 2 3: preset",
+                 8, GetScreenHeight() - kBar + 5, 20, LIGHTGRAY);
 
         if (options.check) {
             if (firstFrame < 0.0) {

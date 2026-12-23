@@ -12,6 +12,7 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 option(LBM_BUILD_APP "Build the program with the window" ON)
+option(LBM_TEST_WINDOW "Also run the test that opens a real window" OFF)
 
 include(FetchContent)
 
@@ -30,6 +31,15 @@ add_library(lbm_core STATIC
 target_include_directories(lbm_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(lbm_core PRIVATE lbm_warnings)
 
+# Presets, colours and measurements: everything the program does that needs
+# neither a window nor raylib.
+add_library(lbm_scene STATIC
+    src/core/render.cpp
+    src/core/scene.cpp
+    src/core/strouhal.cpp
+)
+target_link_libraries(lbm_scene PUBLIC lbm_core PRIVATE lbm_warnings)
+
 if (LBM_BUILD_APP)
     set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(raylib
@@ -38,11 +48,11 @@ if (LBM_BUILD_APP)
         SYSTEM)
     FetchContent_MakeAvailable(raylib)
 
-    add_executable(lbm-fluid-simulator
-        src/main.cpp
-        src/core/application.cpp
-    )
-    target_link_libraries(lbm-fluid-simulator PRIVATE lbm_core lbm_warnings raylib)
+    add_library(lbm_app STATIC src/core/headless.cpp src/core/window.cpp)
+    target_link_libraries(lbm_app PUBLIC lbm_scene PRIVATE lbm_warnings raylib)
+
+    add_executable(lbm-fluid-simulator src/main.cpp)
+    target_link_libraries(lbm-fluid-simulator PRIVATE lbm_app lbm_warnings)
 endif()
 
 include(CTest)
@@ -56,4 +66,14 @@ if (BUILD_TESTING)
     add_executable(lbm_tests tests/main.cpp tests/test_units.cpp tests/test_flows.cpp)
     target_link_libraries(lbm_tests PRIVATE lbm_core lbm_warnings doctest::doctest)
     doctest_discover_tests(lbm_tests)
+
+    if (LBM_BUILD_APP)
+        add_executable(app_tests tests/main.cpp tests/test_scene.cpp tests/test_headless.cpp)
+        target_link_libraries(app_tests PRIVATE lbm_app lbm_warnings raylib doctest::doctest)
+        doctest_discover_tests(app_tests)
+        if (LBM_TEST_WINDOW)
+            add_test(NAME "the window shows moving fluid within a second" COMMAND lbm-fluid-simulator --check-window)
+            set_tests_properties("the window shows moving fluid within a second" PROPERTIES RUN_SERIAL ON TIMEOUT 60)
+        endif()
+    endif()
 endif()

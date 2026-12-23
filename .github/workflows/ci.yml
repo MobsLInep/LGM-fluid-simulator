@@ -18,11 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install the windowing headers raylib needs
+      - name: Install the headers raylib needs and a virtual display
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+          sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -32,6 +32,12 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --parallel 2
+
+      - name: Check that the window shows moving fluid
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S . -B build -DLBM_TEST_WINDOW=ON
+          xvfb-run -a -s "-screen 0 1280x720x24" ctest --test-dir build -R "the window shows" --no-tests=error --output-on-failure
 
       - name: Check that the tests catch a broken solver
         shell: bash

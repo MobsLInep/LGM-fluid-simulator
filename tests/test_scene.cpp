@@ -94,3 +94,13 @@ TEST_CASE("every preset runs and moves") {
         CHECK(frame.scale < 3.0 * s.speed);
     }
 }
+
+TEST_CASE("the cylinder sheds vortices at a sensible rate") {
+    // About 0.165 is expected without side walls. The preset's walls are 7.6
+    // diameters apart, which speeds the flow past the cylinder and raises it.
+    const auto r = measureStrouhal(180);
+    MESSAGE("Strouhal number ", r.strouhal, " over ", r.cycles, " cycles");
+    CHECK(r.drift < 0.01);
+    CHECK(r.strouhal > 0.165);
+    CHECK(r.strouhal < 0.195);
+}

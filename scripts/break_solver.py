@@ -24,20 +24,20 @@ CONSTANTS = "src/math/constants.h"
 # name, file, exact text (must occur once), replacement
 BREAKS = [
     ("zero the collision output", SOLVER,
-     "= fin - omega * (fin - feq[i]) + forcing;",
-     "= 0.0 * (fin - omega * (fin - feq[i]) + forcing);"),
+     "return f - omega * (f - feq) + push;",
+     "return 0.0 * (f - omega * (f - feq) + push);"),
     ("relaxation rate x 1.1", SOLVER,
      "const double omega = 1.0 / config.tau;",
      "const double omega = 1.1 / config.tau;"),
     ("drop the force", SOLVER,
-     "c[i].dot(force);",
-     "c[i].dot(force) * 0.0;"),
+     "F[k] = w[k] / cs2 * c[k].dot(force);",
+     "F[k] = 0.0 * w[k] / cs2 * c[k].dot(force);"),
     ("swap two entries in opposite", CONSTANTS,
      "opposite = {0, 3, 4, 1, 2, 7, 8, 5, 6};",
      "opposite = {0, 4, 3, 1, 2, 7, 8, 5, 6};"),
     ("skip the bounce-back", SOLVER,
-     "next[dst] = g.fB[g.idx(x, y, opposite[i])] + push;",
-     "next[dst] = g.fB[g.idx(nx, ny, k)] + 0.0 * push;"),
+     "f[links[i].to] = f[links[i].from] + links[i].push;",
+     "f[links[i].to] += 0.0 * (f[links[i].from] + links[i].push);"),
 ]
 
 
@@ -50,7 +50,7 @@ def run(cmd, env=None):
 def copy_tree(dst):
     dst.mkdir()
     shutil.copy(ROOT / "CMakeLists.txt", dst)
-    for d in ("src", "tests"):
+    for d in ("src", "tests", "bench"):
         shutil.copytree(ROOT / d, dst / d)
 
 

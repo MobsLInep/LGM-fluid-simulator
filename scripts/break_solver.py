@@ -9,13 +9,13 @@ Usage: python3 scripts/break_solver.py [--jobs N]
 """
 import argparse
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 SOLVER = "src/simulation/lbm_simulator.cpp"
@@ -65,14 +65,16 @@ def build(src, doctest=None):
 
 
 def failed_tests(src, jobs):
-    """Names of the failing tests. Raises if ctest ran nothing."""
+    """Names of the failing tests. Raises unless every test ran."""
     env = dict(os.environ, OMP_NUM_THREADS="1")
-    code, out = run(["ctest", "--test-dir", src / "build", "-C", "Release", "-j", jobs, "--timeout", "900"], env)
-    if not re.search(r"tests passed, \d+ tests failed out of [1-9]", out):
-        raise RuntimeError(f"ctest did not run the tests:\n{out[-3000:]}")
-    names = re.findall(r"^\s*\d+ - (.+?) \((?:Failed|Timeout|SEGFAULT|.*Exception.*|.*abort.*)\)", out, re.M | re.I)
-    if bool(code) != bool(names):
-        raise RuntimeError(f"could not read the ctest result:\n{out[-3000:]}")
+    report = src / "result.xml"
+    code, out = run(["ctest", "--test-dir", src / "build", "-C", "Release", "-j", jobs, "--timeout", "900",
+                     "--output-junit", report], env)
+    # The report's format is fixed; the text ctest prints changes between versions.
+    results = {t.get("name"): t.get("status") for t in ElementTree.parse(report).iter("testcase")} if report.exists() else {}
+    names = [name for name, status in results.items() if status == "fail"]
+    if not results or set(results.values()) - {"run", "fail"} or bool(code) != bool(names):
+        raise RuntimeError(f"ctest did not run every test:\n{out[-3000:]}")
     return names
 
 

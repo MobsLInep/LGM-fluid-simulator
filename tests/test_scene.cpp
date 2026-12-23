@@ -17,10 +17,10 @@ int brightest(const Frame& f) {
     return m;
 }
 
-LBMSimulator box(int w, int h) {
+LBMSimulator box(int width, int height) {
     SimulationConfig cfg;
-    cfg.width = w;
-    cfg.height = h;
+    cfg.width = width;
+    cfg.height = height;
     LBMSimulator sim;
     REQUIRE(sim.initialize(cfg));
     return sim;

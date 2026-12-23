@@ -4,8 +4,8 @@
 
 namespace lbm {
 
-// D2Q9 lattice Boltzmann solver with BGK collision. The domain is periodic in
-// x. In y it is either periodic or closed by a row of wall cells at each end.
+// D2Q9 lattice Boltzmann solver with BGK collision. In x the domain is periodic,
+// or has an inflow on the left and an outflow on the right. In y it is either periodic or closed by a row of wall cells at each end.
 // Walls reflect halfway between the wall cell and its fluid neighbour, so a
 // channel `height` cells tall holds a fluid layer H = height - 2 thick.
 class LBMSimulator {
@@ -16,6 +16,9 @@ public:
     // Uniform force per unit volume.
     void setBodyForce(const Vector2D& f);
 
+    // Border cells are part of the boundary conditions, so they can't be edited
+    // while the simulation runs.
+    bool isEditable(int x, int y) const;
     // Turns a cell into a wall, optionally one that moves, or back into fluid.
     void setWall(int x, int y, bool wall, const Vector2D& velocity = {});
     // Solid disc of radius r.
@@ -39,6 +42,7 @@ private:
     std::vector<Vector2D> wallVelocity;
     Vector2D force{0.0, 0.0};
 
+    bool isOutflow(int x) const { return config.inflow > 0.0 && x == width() - 1; }
     void collide();
     void stream();
 };

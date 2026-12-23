@@ -16,7 +16,18 @@ bool LBMSimulator::initialize(const SimulationConfig& cfg) {
             setWall(x, cfg.height - 1, true);
         }
     }
+    if (cfg.inflow > 0.0) {
+        // The inflow column is a wall moving at the inflow velocity: its
+        // bounce-back adds exactly the momentum of the entering fluid.
+        for (int y = 0; y < cfg.height; ++y)
+            if (!g.isWall(0, y)) setWall(0, y, true, {cfg.inflow, 0.0});
+    }
     return true;
+}
+
+bool LBMSimulator::isEditable(int x, int y) const {
+    const int mx = config.inflow > 0.0 ? 1 : 0, my = config.periodicY ? 0 : 1;
+    return x >= mx && x < width() - mx && y >= my && y < height() - my;
 }
 
 void LBMSimulator::setBodyForce(const Vector2D& f) { force = f; }
@@ -59,6 +70,12 @@ void LBMSimulator::collide() {
     for (int y = 0; y < height(); ++y) {
         for (int x = 0; x < width(); ++x) {
             if (g.isWall(x, y)) continue;
+            if (isOutflow(x)) {
+                // Fixed pressure, velocity copied from the cell upstream.
+                const auto out = equilibrium(1.0, velocity(x - 1, y));
+                for (int k = 0; k < 9; ++k) g.fA[g.idx(x, y, k)] = g.fB[g.idx(x, y, k)] = out[static_cast<std::size_t>(k)];
+                continue;
+            }
             const double rho = g.density(x, y);
             const Vector2D u = g.momentum(x, y) / rho;
             const auto feq = equilibrium(rho, u);
@@ -78,7 +95,7 @@ void LBMSimulator::stream() {
         for (int x = 0; x < width(); ++x) {
             for (int k = 0; k < 9; ++k) {
                 const std::size_t dst = g.idx(x, y, k);
-                if (g.isWall(x, y)) { next[dst] = g.fA[dst]; continue; }
+                if (g.isWall(x, y) || isOutflow(x)) { next[dst] = g.fA[dst]; continue; }
                 const auto i = static_cast<std::size_t>(k);
                 const int nx = (x - static_cast<int>(c[i].x) + width()) % width();
                 const int ny = (y - static_cast<int>(c[i].y) + height()) % height();

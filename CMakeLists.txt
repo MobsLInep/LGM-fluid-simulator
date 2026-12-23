@@ -25,11 +25,24 @@ endif()
 
 # The solver on its own: no window or graphics code.
 add_library(lbm_core STATIC
-    src/simulation/grid.cpp
     src/simulation/lbm_simulator.cpp
 )
 target_include_directories(lbm_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(lbm_core PRIVATE lbm_warnings)
+
+# Threads are optional: Apple's compiler comes without OpenMP. Vectorising the
+# inner loop needs only a compiler flag.
+find_package(OpenMP COMPONENTS CXX)
+if (MSVC)
+    target_compile_options(lbm_core PRIVATE /openmp:experimental)
+    target_compile_definitions(lbm_core PRIVATE LBM_SIMD)
+else()
+    target_compile_options(lbm_core PRIVATE -fopenmp-simd)
+    target_compile_definitions(lbm_core PRIVATE LBM_SIMD)
+    if (OpenMP_CXX_FOUND)
+        target_link_libraries(lbm_core PUBLIC OpenMP::OpenMP_CXX)
+    endif()
+endif()
 
 # Presets, colours and measurements: everything the program does that needs
 # neither a window nor raylib.

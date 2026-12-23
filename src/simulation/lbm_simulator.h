@@ -1,8 +1,16 @@
 #pragma once
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
 #include "math/config.h"
-#include "simulation/grid.h"
+#include "math/constants.h"
+#include "math/vector.h"
 
 namespace lbm {
+
+// The nine equilibrium populations for a given density and velocity.
+std::array<double, 9> equilibrium(double rho, const Vector2D& u);
 
 // D2Q9 lattice Boltzmann solver with BGK collision. In x the domain is periodic,
 // or has an inflow on the left and an outflow on the right. In y it is either periodic or closed by a row of wall cells at each end.
@@ -28,23 +36,41 @@ public:
     // Adds du to the velocity of one fluid cell.
     void addImpulse(int x, int y, const Vector2D& du);
 
-    int width() const { return g.width(); }
-    int height() const { return g.height(); }
-    bool isWall(int x, int y) const { return g.isWall(x, y); }
-    double density(int x, int y) const { return g.density(x, y); }
+    int width() const { return config.width; }
+    int height() const { return config.height; }
+    bool isWall(int x, int y) const { return walls[cell(x, y)] != 0; }
+    double density(int x, int y) const;
     Vector2D velocity(int x, int y) const;
     // Sum of the density over the fluid cells.
     double totalMass() const;
 
 private:
-    SimulationConfig config;
-    LBMGrid g;
-    std::vector<Vector2D> wallVelocity;
-    Vector2D force{0.0, 0.0};
+    // Each direction has its own array, with a ring of ghost cells around the
+    // grid so that the main loop needs no special case at the edges.
+    std::size_t cell(int x, int y) const { return static_cast<std::size_t>(y + 1) * stride + static_cast<std::size_t>(x + 1); }
+    std::size_t slot(std::size_t cell, std::size_t k) const { return k * spacing + cell; }
 
-    bool isOutflow(int x) const { return config.inflow > 0.0 && x == width() - 1; }
-    void collide();
-    void stream();
+    // A population that enters a wall cell and comes back out.
+    struct Link {
+        std::size_t from, to;
+        double push;  // momentum added by a moving wall
+    };
+
+    void collideAndStream();
+    void wrapEdges();
+    void bounceBack();
+    void updateOutflow();
+    void findLinks();
+
+    SimulationConfig config;
+    Vector2D force{0.0, 0.0};
+    std::size_t stride = 0, spacing = 0;
+    std::vector<double> now, next;  // swapped after every step
+    std::vector<std::uint8_t> walls;
+    std::vector<Vector2D> wallVelocity;
+    std::vector<Link> links;
+    std::vector<std::size_t> wallCells;
+    bool wallsChanged = true;
 };
 
 }

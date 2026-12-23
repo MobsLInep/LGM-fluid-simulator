@@ -17,8 +17,8 @@ Rgba blend(const Colour* stops, int count, double t) {
     const double p = std::clamp(t, 0.0, 1.0) * (count - 1);
     const int i = std::min(static_cast<int>(p), count - 2);
     const double f = p - i;
-    const auto channel = [&](std::size_t c) {
-        return static_cast<std::uint8_t>(std::lround(stops[i][c] + f * (stops[i + 1][c] - stops[i][c])));
+    const auto channel = [&](std::size_t part) {
+        return static_cast<std::uint8_t>(std::lround(stops[i][part] + f * (stops[i + 1][part] - stops[i][part])));
     };
     return {channel(0), channel(1), channel(2), 255};
 }

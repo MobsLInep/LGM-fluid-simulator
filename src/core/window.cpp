@@ -17,10 +17,10 @@ double secondsSince(Clock::time_point t) { return std::chrono::duration<double>(
 
 // Where the fluid is drawn: as large as fits between the bars, centred.
 Rectangle viewport(const LBMSimulator& sim) {
-    const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight() - 2 * kBar);
-    const float zoom = std::max(0.1f, std::min(w / static_cast<float>(sim.width()), h / static_cast<float>(sim.height())));
+    const float screenW = static_cast<float>(GetScreenWidth()), screenH = static_cast<float>(GetScreenHeight() - 2 * kBar);
+    const float zoom = std::max(0.1f, std::min(screenW / static_cast<float>(sim.width()), screenH / static_cast<float>(sim.height())));
     const float vw = zoom * static_cast<float>(sim.width()), vh = zoom * static_cast<float>(sim.height());
-    return {(w - vw) / 2, kBar + (h - vh) / 2, vw, vh};
+    return {(screenW - vw) / 2, kBar + (screenH - vh) / 2, vw, vh};
 }
 
 // What the check compares: the screen, and the flow it shows. The flow matters
@@ -43,8 +43,8 @@ Shot takeShot(const LBMSimulator& sim) {
     shot.pixels.assign(colours, colours + static_cast<std::ptrdiff_t>(image.width) * image.height);
     UnloadImageColors(colours);
     UnloadImage(image);
-    const auto isWall = [](Color c) { return c.r == kWallColour.r && c.g == kWallColour.g && c.b == kWallColour.b; };
-    for (const Color c : shot.pixels) shot.lit += !isWall(c) && std::max({c.r, c.g, c.b}) >= 16;
+    const auto isWall = [](Color p) { return p.r == kWallColour.r && p.g == kWallColour.g && p.b == kWallColour.b; };
+    for (const Color p : shot.pixels) shot.lit += !isWall(p) && std::max({p.r, p.g, p.b}) >= 16;
     for (int y = 0; y < sim.height(); ++y)
         for (int x = 0; x < sim.width(); ++x) shot.velocity.push_back(sim.velocity(x, y));
     return shot;

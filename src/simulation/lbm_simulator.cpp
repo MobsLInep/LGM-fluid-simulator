@@ -12,7 +12,7 @@ namespace lbm {
 namespace {
 
 // Below this many cells, starting threads costs more than it saves.
-constexpr int kParallelCells = 32768;
+[[maybe_unused]] constexpr int kParallelCells = 32768;
 
 // A strip of rows is advanced several steps while it stays in the processor's
 // cache. This is how much memory a strip may use, and the most steps per strip.

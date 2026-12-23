@@ -1,24 +1,40 @@
 #include "core/application.h"
+#include <algorithm>
+#include <cstddef>
+#include <vector>
+#include "raylib.h"
+#include "simulation/lbm_simulator.h"
 
 namespace lbm::core {
 
-bool Application::initialize() {
-    if (!sim.initialize(cfg)) return false;
-    ctx.initialize(cfg.width, cfg.height, "LBM");
-    renderer.initialize(cfg.width, cfg.height);
-    renderer.setWindow(ctx.getWindow());
-    return true;
-}
+int runWindow() {
+    lbm::SimulationConfig cfg;
+    lbm::LBMSimulator sim;
+    if (!sim.initialize(cfg)) return 1;
+    sim.addImpulse(cfg.width / 2, cfg.height / 2, {0.1, 0.0});
 
-void Application::run() {
-    for (int f = 0; f < 200; ++f) {
-        if (f == 10) sim.addImpulse(cfg.width / 2, cfg.height / 2, {1e-6, 0.0});
+    InitWindow(cfg.width, cfg.height, "LBM fluid simulator");
+    SetTargetFPS(60);
+    std::vector<Color> pixels(static_cast<std::size_t>(cfg.width) * static_cast<std::size_t>(cfg.height), BLACK);
+    const Image image{pixels.data(), cfg.width, cfg.height, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+    const Texture2D texture = LoadTextureFromImage(image);
+
+    while (!WindowShouldClose()) {
         sim.step();
-        renderer.renderFrame(sim);
-        ctx.pump();
+        for (int y = 0; y < cfg.height; ++y)
+            for (int x = 0; x < cfg.width; ++x) {
+                const double v = std::min(1.0, 4.0 * sim.velocity(x, y).magnitude());
+                const auto level = static_cast<unsigned char>(255.0 * v);
+                pixels[static_cast<std::size_t>(y * cfg.width + x)] = {level, level, level, 255};
+            }
+        UpdateTexture(texture, pixels.data());
+        BeginDrawing();
+        DrawTexture(texture, 0, 0, WHITE);
+        EndDrawing();
     }
+    UnloadTexture(texture);
+    CloseWindow();
+    return 0;
 }
-
-void Application::shutdown() {}
 
 }

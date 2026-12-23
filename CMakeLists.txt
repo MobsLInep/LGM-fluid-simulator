@@ -55,6 +55,9 @@ if (LBM_BUILD_APP)
     target_link_libraries(lbm-fluid-simulator PRIVATE lbm_app lbm_warnings)
 endif()
 
+add_executable(lbm_bench bench/bench.cpp)
+target_link_libraries(lbm_bench PRIVATE lbm_core lbm_warnings)
+
 include(CTest)
 if (BUILD_TESTING)
     FetchContent_Declare(doctest

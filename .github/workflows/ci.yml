@@ -42,3 +42,7 @@ jobs:
       - name: Check that the tests catch a broken solver
         shell: bash
         run: $(command -v python3 || command -v python) scripts/break_solver.py
+
+      - name: Check the README
+        shell: bash
+        run: $(command -v python3 || command -v python) scripts/check_readme.py

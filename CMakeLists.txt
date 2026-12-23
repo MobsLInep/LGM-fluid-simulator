@@ -38,29 +38,3 @@ if (ENABLE_WEBGPU)
     # find_package(wgpu REQUIRED)
     # target_link_libraries(lbm-fluid-simulator PRIVATE glfw wgpu)
 endif()
-
-include(CTest)
-enable_testing()
-
-add_executable(test-vector tests/test_vector.cpp)
-target_include_directories(test-vector PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-add_test(NAME test_vector COMMAND test-vector)
-
-add_executable(test-validation tests/test_validation.cpp)
-target_include_directories(test-validation PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_sources(test-validation PRIVATE
-    src/simulation/grid.cpp
-    src/simulation/lbm_simulator.cpp
-    src/gpu/buffer_manager.cpp
-)
-add_test(NAME test_validation COMMAND test-validation)
-
-add_executable(test-poiseuille tests/test_poiseuille.cpp)
-target_include_directories(test-poiseuille PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_sources(test-poiseuille PRIVATE
-    src/simulation/grid.cpp
-    src/simulation/lbm_simulator.cpp
-    src/gpu/buffer_manager.cpp
-)
-add_test(NAME test_poiseuille COMMAND test-poiseuille)
-

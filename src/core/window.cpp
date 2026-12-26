@@ -1,9 +1,8 @@
 #include "core/window.h"
 #include <algorithm>
-#include <cstdlib>
 #include <iostream>
 #include "raylib.h"
-#include "rlgl.h"
+#include "core/window_check.h"
 
 namespace lbm::core {
 
@@ -23,51 +22,11 @@ Rectangle viewport(const LBMSimulator& sim) {
     return {(screenW - vw) / 2, kBar + (screenH - vh) / 2, vw, vh};
 }
 
-// What the check compares: the screen, and the flow it shows. The flow matters
-// because a change of colour scale alone would alter every pixel.
-struct Shot {
-    std::vector<Color> pixels;
-    std::vector<Vector2D> velocity;
-    int lit = 0;
-};
-
-Shot takeShot(const LBMSimulator& sim) {
-    const Rectangle view = viewport(sim);
-    rlDrawRenderBatchActive();
-    Image image = LoadImageFromScreen();
-    const float sx = static_cast<float>(image.width) / static_cast<float>(GetScreenWidth());
-    const float sy = static_cast<float>(image.height) / static_cast<float>(GetScreenHeight());
-    ImageCrop(&image, {view.x * sx, view.y * sy, view.width * sx, view.height * sy});
-    Color* colours = LoadImageColors(image);
-    Shot shot;
-    shot.pixels.assign(colours, colours + static_cast<std::ptrdiff_t>(image.width) * image.height);
-    UnloadImageColors(colours);
-    UnloadImage(image);
-    const auto isWall = [](Color p) { return p.r == kWallColour.r && p.g == kWallColour.g && p.b == kWallColour.b; };
-    for (const Color p : shot.pixels) shot.lit += !isWall(p) && std::max({p.r, p.g, p.b}) >= 16;
+std::vector<Vector3D> velocities(const LBMSimulator& sim) {
+    std::vector<Vector3D> all;
     for (int y = 0; y < sim.height(); ++y)
-        for (int x = 0; x < sim.width(); ++x) shot.velocity.push_back(sim.velocity(x, y));
-    return shot;
-}
-
-int report(const Shot& first, const Shot& second, double speed, int steps, double firstFrame) {
-    const auto n = std::min(first.pixels.size(), second.pixels.size());
-    std::size_t moved = 0;
-    for (std::size_t i = 0; i < n; ++i) {
-        const Color a = first.pixels[i], b = second.pixels[i];
-        moved += std::abs(a.r - b.r) + std::abs(a.g - b.g) + std::abs(a.b - b.b) >= 24;
-    }
-    const double lit = n ? static_cast<double>(second.lit) / static_cast<double>(n) : 0.0;
-    const double changed = n ? static_cast<double>(moved) / static_cast<double>(n) : 0.0;
-    std::size_t faster = 0;
-    for (std::size_t i = 0; i < first.velocity.size(); ++i)
-        faster += (second.velocity[i] - first.velocity[i]).magnitude() > 0.1 * speed;
-    const double flow = static_cast<double>(faster) / static_cast<double>(first.velocity.size());
-    const bool ok = lit >= 0.1 && changed >= 0.01 && flow >= 0.01;
-    std::cout << "first frame after " << firstFrame << " s; after 1 s: " << steps << " steps, " << 100 * lit
-              << "% of pixels lit, " << 100 * changed << "% changed; velocity changed by over a tenth in "
-              << 100 * flow << "% of cells: " << (ok ? "ok" : "FAILED") << "\n";
-    return ok ? 0 : 1;
+        for (int x = 0; x < sim.width(); ++x) all.push_back({sim.velocity(x, y).x, sim.velocity(x, y).y, 0.0});
+    return all;
 }
 
 }
@@ -171,10 +130,10 @@ int runWindow(const WindowOptions& options) {
 
         if (options.check) {
             if (firstFrame < 0.0) {
-                firstShot = takeShot(scene.sim);
+                firstShot = takeShot(viewport(scene.sim), velocities(scene.sim));
                 firstFrame = secondsSince(options.started);
             } else if (secondsSince(options.started) >= 1.0) {
-                exitCode = report(firstShot, takeShot(scene.sim), scene.speed, steps, firstFrame);
+                exitCode = report(firstShot, takeShot(viewport(scene.sim), velocities(scene.sim)), scene.speed, steps, firstFrame, 1.0);
                 EndDrawing();
                 break;
             }

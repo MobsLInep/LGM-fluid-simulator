@@ -33,7 +33,7 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --parallel 2
 
-      - name: Check that the window shows moving fluid
+      - name: Check that the windows show moving fluid
         if: runner.os == 'Linux'
         run: |
           cmake -S . -B build -DLBM_TEST_WINDOW=ON

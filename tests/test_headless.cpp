@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include "core/headless.h"
 #include "raylib.h"
@@ -50,8 +51,38 @@ TEST_CASE("the default preset fills at least a tenth of the picture") {
     fs::remove_all(o.out);
 }
 
+TEST_CASE("3D: headless mode writes pictures and a field that viewers can read") {
+    HeadlessOptions o;
+    o.steps = 300;
+    o.every = 200;
+    o.field = Field::Vorticity;
+    o.out = fs::temp_directory_path() / "lbm_headless_test_3d";
+    fs::remove_all(o.out);
+    REQUIRE(runHeadless3D(o) == 0);
+    CHECK(countLines(o.out / "history.csv") == 4);
+    Image image = LoadImage((o.out / "frame_0002.png").string().c_str());
+    REQUIRE(image.data != nullptr);
+    CHECK(image.width == 1200);
+    UnloadImage(image);
+
+    std::ifstream field(o.out / "field.vtk", std::ios::binary);
+    const std::string data((std::istreambuf_iterator<char>(field)), std::istreambuf_iterator<char>());
+    CHECK(data.starts_with("# vtk DataFile Version 3.0\n"));
+    CHECK(data.find("DIMENSIONS 128 49 49\n") != std::string::npos);
+    // The first velocity belongs to a side wall, which moves at the inflow
+    // speed: 0.1 as a big-endian float is 3D CC CC CD.
+    const std::string label = "VECTORS velocity float\n";
+    const auto start = data.find(label);
+    REQUIRE(start != std::string::npos);
+    CHECK(data.substr(start + label.size(), 4) == "\x3D\xCC\xCC\xCD");
+    CHECK(data.size() == start + label.size() + 12u * 128 * 49 * 49 + 1);
+    field.close();
+    fs::remove_all(o.out);
+}
+
 TEST_CASE("headless mode reports bad options") {
     HeadlessOptions o;
     o.every = 0;
     CHECK(runHeadless(o) != 0);
+    CHECK(runHeadless3D(o) != 0);
 }

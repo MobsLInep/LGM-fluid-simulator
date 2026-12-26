@@ -26,6 +26,7 @@ endif()
 # The solver on its own: no window or graphics code.
 add_library(lbm_core STATIC
     src/simulation/lbm_simulator.cpp
+    src/simulation/lbm_simulator_3d.cpp
 )
 target_include_directories(lbm_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(lbm_core PRIVATE lbm_warnings)
@@ -48,10 +49,16 @@ endif()
 # neither a window nor raylib.
 add_library(lbm_scene STATIC
     src/core/render.cpp
+    src/core/render_3d.cpp
     src/core/scene.cpp
+    src/core/scene_3d.cpp
     src/core/strouhal.cpp
 )
 target_link_libraries(lbm_scene PUBLIC lbm_core PRIVATE lbm_warnings)
+if (MSVC)
+    # Elsewhere the flag for threads comes with lbm_core.
+    target_compile_options(lbm_scene PRIVATE /openmp:experimental)
+endif()
 
 if (LBM_BUILD_APP)
     set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -61,7 +68,7 @@ if (LBM_BUILD_APP)
         SYSTEM)
     FetchContent_MakeAvailable(raylib)
 
-    add_library(lbm_app STATIC src/core/headless.cpp src/core/window.cpp)
+    add_library(lbm_app STATIC src/core/headless.cpp src/core/window.cpp src/core/window_3d.cpp src/core/window_check.cpp)
     target_link_libraries(lbm_app PUBLIC lbm_scene PRIVATE lbm_warnings raylib)
 
     add_executable(lbm-fluid-simulator src/main.cpp)
@@ -79,17 +86,20 @@ if (BUILD_TESTING)
     FetchContent_MakeAvailable(doctest)
     include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
 
-    add_executable(lbm_tests tests/main.cpp tests/test_units.cpp tests/test_flows.cpp tests/test_stepping.cpp)
+    add_executable(lbm_tests tests/main.cpp tests/test_units.cpp tests/test_flows.cpp tests/test_stepping.cpp tests/test_3d.cpp)
     target_link_libraries(lbm_tests PRIVATE lbm_core lbm_warnings doctest::doctest)
-    doctest_discover_tests(lbm_tests)
+    # Tests that run at the same time compete for the processor. Threads that
+    # wait should then leave it to the others.
+    doctest_discover_tests(lbm_tests PROPERTIES ENVIRONMENT "OMP_WAIT_POLICY=passive")
 
     if (LBM_BUILD_APP)
-        add_executable(app_tests tests/main.cpp tests/test_scene.cpp tests/test_headless.cpp)
+        add_executable(app_tests tests/main.cpp tests/test_scene.cpp tests/test_scene_3d.cpp tests/test_headless.cpp)
         target_link_libraries(app_tests PRIVATE lbm_app lbm_warnings raylib doctest::doctest)
-        doctest_discover_tests(app_tests)
+        doctest_discover_tests(app_tests PROPERTIES ENVIRONMENT "OMP_WAIT_POLICY=passive")
         if (LBM_TEST_WINDOW)
             add_test(NAME "the window shows moving fluid within a second" COMMAND lbm-fluid-simulator --check-window)
-            set_tests_properties("the window shows moving fluid within a second" PROPERTIES RUN_SERIAL ON TIMEOUT 60)
+            add_test(NAME "the window shows moving fluid in 3D" COMMAND lbm-fluid-simulator --3d --check-window)
+            set_tests_properties("the window shows moving fluid within a second" "the window shows moving fluid in 3D" PROPERTIES RUN_SERIAL ON TIMEOUT 60)
         endif()
     endif()
 endif()

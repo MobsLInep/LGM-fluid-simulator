@@ -27,4 +27,11 @@ void render(const LBMSimulator& sim, Field field, Frame& frame);
 
 inline constexpr Rgba kWallColour{110, 110, 118, 255};
 
+// The colours, for values already divided by the scale.
+Rgba speedColour(double value);
+Rgba vorticityColour(double value);
+// The value to draw at full brightness, from the sizes of the values to draw.
+// Reorders them.
+double displayScale(std::vector<double>& sizes);
+
 }

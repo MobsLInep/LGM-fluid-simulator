@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Break a copy of the solver in five ways and check that the tests notice.
+"""Break copies of the 2D and 3D solvers in ten ways and check that the tests notice.
 
 The working tree is never modified. The unbroken copy is built and tested
 first: if that fails, a failing test would prove nothing. A break that no
@@ -19,6 +19,7 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 SOLVER = "src/simulation/lbm_simulator.cpp"
+SOLVER_3D = "src/simulation/lbm_simulator_3d.cpp"
 CONSTANTS = "src/math/constants.h"
 
 # name, file, exact text (must occur once), replacement
@@ -38,6 +39,21 @@ BREAKS = [
     ("skip the bounce-back", SOLVER,
      "f[links[i].to] = f[links[i].from] + links[i].push;",
      "f[links[i].to] += 0.0 * (f[links[i].from] + links[i].push);"),
+    ("3D: relaxation rate x 1.1", SOLVER_3D,
+     "const Real omega = static_cast<Real>(1.0 / config.tau),",
+     "const Real omega = static_cast<Real>(1.1 / config.tau),"),
+    ("3D: drop the force", SOLVER_3D,
+     "F[k] = static_cast<Real>(d3q19::w[k] / cs2",
+     "F[k] = static_cast<Real>(0.0 * d3q19::w[k] / cs2"),
+    ("3D: swap two entries in opposite", CONSTANTS,
+     "opposite = {0, 2, 1, 4, 3, 6, 5, 8, 7,",
+     "opposite = {0, 2, 1, 4, 3, 6, 5, 7, 8,"),
+    ("3D: bounce back on every second step", SOLVER_3D,
+     "else f[link.inside] = f[link.outside] + link.push;",
+     "else f[link.inside] += Real{0} * (f[link.outside] + link.push);"),
+    ("3D: forget a periodic edge", SOLVER_3D,
+     "if (odd && config.periodicZ) wrapZ();",
+     "if (odd && config.periodicZ && false) wrapZ();"),
 ]
 
 
